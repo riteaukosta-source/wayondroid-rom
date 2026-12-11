@@ -24,15 +24,35 @@ jobs:
           set -e
           python3 rom/package_vrom.py images waydroid-lineage20-gapps.vrom --kind waydroid --name "Waydroid LineageOS 20 (GAPPS)" --android-version 13 --api-level 33 --description "LineageOS 20 / Android 13, GAPPS, arm64-only, built from Waydroid OTA images"
           ls -lh waydroid-lineage20-gapps.vrom
-          sha256sum waydroid-lineage20-gapps.vrom
+          sha256sum waydroid-lineage20-gapps.vrom | tee sha.txt
+      - name: Split for GitHub
+        run: |
+          set -e
+          split -b 1900M --numeric-suffixes=1 --suffix-length=2 waydroid-lineage20-gapps.vrom waydroid-lineage20-gapps.vrom.part
+          ls -lh waydroid-lineage20-gapps.vrom.part*
+          {
+            echo "Waydroid LineageOS 20 (GAPPS) - Android 13, arm64-only."
+            echo ""
+            echo "Deux parties a recoller, la limite GitHub est de 2 Gio par fichier."
+            echo ""
+            echo "Dans Termux:"
+            echo ""
+            echo "    cd ~/storage/downloads"
+            echo "    cat waydroid-lineage20-gapps.vrom.part* > waydroid-lineage20-gapps.vrom"
+            echo "    sha256sum waydroid-lineage20-gapps.vrom"
+            echo ""
+            echo "sha256 du .vrom complet:"
+            echo ""
+            echo "    $(cut -d' ' -f1 sha.txt)"
+          } > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1-lineage20-gapps
           name: Waydroid LineageOS 20 GAPPS (.vrom)
-          body: |
-            Wayondroid ROM: LineageOS 20 (Android 13), GAPPS, arm64-only.
-            Built from Waydroid OTA images, packed with rom/package_vrom.py.
-          files: waydroid-lineage20-gapps.vrom
+          body_path: RELEASE_NOTES.md
+          files: |
+            waydroid-lineage20-gapps.vrom.part*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
