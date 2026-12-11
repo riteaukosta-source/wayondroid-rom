@@ -1,0 +1,38 @@
+name: Build Waydroid vrom
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Waydroid images
+        run: |
+          set -e
+          curl -L --retry 3 --retry-delay 5 -o sys.zip "https://sourceforge.net/projects/waydroid/files/images/system/lineage/waydroid_arm64_only/lineage-20.0-20260927-GAPPS-waydroid_arm64_only-system.zip/download"
+          curl -L --retry 3 --retry-delay 5 -o ven.zip "https://sourceforge.net/projects/waydroid/files/images/vendor/waydroid_arm64_only/lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip/download"
+          mkdir -p images
+          unzip -o -q sys.zip -d images
+          unzip -o -q ven.zip -d images
+          [ -f images/system.img ] || find images -name system.img -exec cp {} images/ \;
+          [ -f images/vendor.img ] || find images -name vendor.img -exec cp {} images/ \;
+          ls -lh images
+      - name: Pack vrom
+        run: |
+          set -e
+          python3 rom/package_vrom.py images waydroid-lineage20-gapps.vrom --kind waydroid --name "Waydroid LineageOS 20 (GAPPS)" --android-version 13 --api-level 33 --description "LineageOS 20 / Android 13, GAPPS, arm64-only, built from Waydroid OTA images"
+          ls -lh waydroid-lineage20-gapps.vrom
+          sha256sum waydroid-lineage20-gapps.vrom
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1-lineage20-gapps
+          name: Waydroid LineageOS 20 GAPPS (.vrom)
+          body: |
+            Wayondroid ROM: LineageOS 20 (Android 13), GAPPS, arm64-only.
+            Built from Waydroid OTA images, packed with rom/package_vrom.py.
+          files: waydroid-lineage20-gapps.vrom
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
