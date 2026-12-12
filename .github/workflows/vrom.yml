@@ -19,28 +19,45 @@ jobs:
           [ -f images/system.img ] || find images -name system.img -exec cp {} images/ \;
           [ -f images/vendor.img ] || find images -name vendor.img -exec cp {} images/ \;
           ls -lh images
-      - name: Pack vrom
+      - name: Pack deflated vrom
         run: |
           set -e
-          python3 rom/package_vrom.py images waydroid-lineage20-gapps.vrom --kind waydroid --name "Waydroid LineageOS 20 (GAPPS)" --android-version 13 --api-level 33 --description "LineageOS 20 / Android 13, GAPPS, arm64-only, built from Waydroid OTA images"
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          src = Path('images')
+          names = [n for n in ('ramdisk.img', 'vendor.img', 'system.img') if (src / n).is_file()]
+          def sha(p):
+              h = hashlib.sha256()
+              with open(p, 'rb') as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b''):
+                      h.update(chunk)
+              return h.hexdigest()
+          manifest = {
+              "kind": "waydroid",
+              "displayName": "Waydroid LineageOS 20 (GAPPS)",
+              "androidVersion": "13",
+              "apiLevel": 33,
+              "description": "LineageOS 20 / Android 13, GAPPS, arm64-only, built from Waydroid OTA images",
+              "supportedAbis": ["arm64-v8a"],
+              "sha256": {n: sha(src / n) for n in names},
+          }
+          with zipfile.ZipFile('waydroid-lineage20-gapps.vrom', 'w', zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
+              z.writestr('manifest.json', json.dumps(manifest, indent=2) + '\n')
+              for n in names:
+                  z.write(src / n, n)
+          print(json.dumps(manifest["sha256"], indent=2))
+          PY
           ls -lh waydroid-lineage20-gapps.vrom
-      - name: Zip for download
-        run: |
-          set -e
-          zip -1 -q waydroid-lineage20-gapps.vrom.zip waydroid-lineage20-gapps.vrom
-          ls -lh waydroid-lineage20-gapps.vrom.zip
-          sha256sum waydroid-lineage20-gapps.vrom > sha.txt
-          cat sha.txt
+          unzip -l waydroid-lineage20-gapps.vrom
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1-lineage20-gapps-zip
-          name: Waydroid LineageOS 20 GAPPS - vrom in a zip
+          tag_name: v1-lineage20-gapps-direct
+          name: Waydroid LineageOS 20 GAPPS - direct vrom
           body: |
-            Wayondroid ROM: LineageOS 20 (Android 13), GAPPS, arm64-only.
-
-            The download is a zip holding waydroid-lineage20-gapps.vrom (2.84 GB).
-            Extract it with ZArchiver, then import the .vrom on the ROMs tab.
-          files: waydroid-lineage20-gapps.vrom.zip
+            Waydroid LineageOS 20 (GAPPS), Android 13, arm64-only.
+            Deflated .vrom, to import directly with no extraction.
+          files: waydroid-lineage20-gapps.vrom
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
